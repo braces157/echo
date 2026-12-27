@@ -36,7 +36,7 @@ use windows::Win32::System::JobObjects::{
 /// padded sound take ~527 tokens, `known` text up to ~300, and answers up to 512.
 const CONTEXT: usize = 1_536;
 /// Minimum decode budget per request so 15–30 s prompts and dense technical/Vietnamese turns never
-/// truncate mid-sentence (`>= 220` tokens verified for Qwen3-ASR 1.7B v5).
+/// truncate mid-sentence (`>= 220` tokens verified for Qwen3-ASR 1.7B v6).
 const MIN_MAX_TOKENS: u64 = 256;
 /// Words the engine has written before are checked this many at a time instead of being worked
 /// out one by one. With one more, graphics chips switch to a way of calculating that takes twice
@@ -209,7 +209,7 @@ impl Engine {
             .args(["--spec-ngram-mod-n-min", "1", "--spec-ngram-mod-n-max", &AT_ONCE.to_string()])
             // Without these it loads everything twice, to see whether it fits, and sets aside
             // half a gigabyte for longer recordings than it ever gets.
-            .args(["--fit", "off", "--no-warmup"])
+            .args(["--fit", "off", "--no-warmup", "--no-reasoning-preserve"])
             .args(["--cache-ram", "0", "--no-ui", "--no-slots", "--offline"])
             // Only problems. Otherwise the log would grow with everything that is said.
             .args(["--log-verbosity", "2"])

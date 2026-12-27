@@ -12,8 +12,8 @@
     <a href="https://github.com/braces157/echo/releases/latest">
       <img src="https://img.shields.io/github/v/release/braces157/echo?style=flat&color=ff4a1c&label=release" alt="Latest Release" />
     </a>
-    <a href="https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5">
-      <img src="https://img.shields.io/badge/Hugging%20Face-Qwen3--ASR%20v5-141415?style=flat" alt="Hugging Face Model" />
+    <a href="https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v6">
+      <img src="https://img.shields.io/badge/Hugging%20Face-Qwen3--ASR%20v6-141415?style=flat" alt="Hugging Face Model" />
     </a>
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-141415?style=flat" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/rust-2021-141415?style=flat" alt="Rust 2021" />
@@ -24,7 +24,7 @@
 
   <p>
     <a href="https://github.com/braces157/echo/releases/latest"><strong>Download Echo for Windows (.zip)</strong></a> ·
-    <a href="https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5"><strong>Get the v5 Model (Hugging Face)</strong></a> ·
+    <a href="https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v6"><strong>Get the v6 Model (Hugging Face)</strong></a> ·
     <a href="#native-settings">Settings</a> ·
     <a href="#build-from-source">Build from Source</a>
   </p>
@@ -46,7 +46,7 @@ Written in Rust on plain Win32 (`tiny-skia` + `fontdue`, no Electron, no WebView
 | Quantized model size | **~1.6 GB** (`Q5_K_M` with measured importance matrix — **17.9% WER** on 255 held-out clips, matching full precision) |
 | Idle GPU memory | Engine sleeps after **10 min** idle, releasing **>2 GB** VRAM/RAM; wakes in ~1 s on shortcut |
 | Microphone DSP latency | **8 ms** hop (256-sample sqrt-Hann STFT at 16 kHz mono, pure Rust, zero external crates) |
-| Unit tests | **131** automated tests across audio DSP, VAD, streaming chunking, GGUF conversion, pasting, training capture, and UI |
+| Unit tests | **132** automated tests across audio DSP, VAD, streaming chunking, GGUF conversion, pasting, training capture, and UI |
 
 ---
 
@@ -82,15 +82,15 @@ Echo starts quietly in the system tray. Until a model is added, it runs in **Dem
 
 | Model | Link | Notes |
 | --- | --- | --- |
-| **Qwen3-ASR 1.7B Vietnamese & Non-Native English (v5 LoRA)** | [Hugging Face](https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5) · [Training & benchmarks](https://github.com/braces157/qwen3-asr-vietnamese-english) | Cuts Vietnamese real-speech WER by **18.8%** (`15.67% → 12.73%`), all 5 real test splits by **12.9%** (`13.27% → 11.57%`), **100% English stability**, and **90.28%** coding/agentic keyword accuracy (`CC BY-NC-SA 4.0`) |
-| **Qwen3-ASR 1.7B (Base)** | [Hugging Face](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Official base model — use standalone or alongside the v5 LoRA adapter |
+| **Qwen3-ASR 1.7B Vietnamese & Non-Native English (v6 LoRA)** | [Hugging Face](https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v6) · [Training & benchmarks](https://github.com/braces157/qwen3-asr-vietnamese-english) | 100% real-speech v6 LoRA weight soup: cuts Echo GGUF conversational WER by **-1.5% sym / -7.3% raw** vs v5 (`18.89%` with hints, `0` distractor FPs), hits **7.71%** on real VN coding talks, **100% English stability**, and **~343 ms** mean warm latency (`CC BY-NC-SA 4.0`) |
+| **Qwen3-ASR 1.7B (Base)** | [Hugging Face](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Official base model — use standalone or alongside the v6 LoRA adapter |
 
 ### Install in one step
 
 **Drop the downloaded model folder or `.zip` onto `Add model.cmd`** (or click **Add model…** in **Settings → Model**). Conversion takes about a minute and Echo switches to the new model immediately, even while running.
 
 Supported inputs:
-- **LoRA adapter** (folder or `.zip`, e.g. [braces157/qwen3-asr-1.7b-vietnamese-english-v5](https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5)) — locates the base [`Qwen/Qwen3-ASR-1.7B`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) folder nearby (or prompts for it), merges the adapter weights, and quantizes to `Q5_K_M` automatically.
+- **LoRA adapter** (folder or `.zip`, e.g. [braces157/qwen3-asr-1.7b-vietnamese-english-v6](https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v6)) — locates the base [`Qwen/Qwen3-ASR-1.7B`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) folder nearby (or prompts for it), merges the adapter weights, and quantizes to `Q5_K_M` automatically (optional `--quant Q8_0|F16` and `--audio-f16` CLI flags supported).
 - **Full Hugging Face model** (`config.json`, `*.safetensors`, and tokenizer files).
 - **Pre-converted GGUF pair** (audio encoder + decoder `.gguf`).
 

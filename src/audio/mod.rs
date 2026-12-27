@@ -19,7 +19,7 @@ use std::thread;
 /// What speech models want to hear.
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 /// Trailing silence appended right before decoding (0.5 s = 8,000 samples at 16 kHz) to prevent
-/// final-word/consonant cutoffs and improve sentence-end punctuation on Qwen3-ASR v5.
+/// final-word/consonant cutoffs and improve sentence-end punctuation on Qwen3-ASR v6.
 pub const TAIL_SILENCE_MS: u64 = 500;
 pub const TAIL_SILENCE_SAMPLES: usize = (TARGET_SAMPLE_RATE as usize * TAIL_SILENCE_MS as usize) / 1000;
 

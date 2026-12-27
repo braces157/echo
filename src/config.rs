@@ -136,7 +136,7 @@ pub struct TranscriptionConfig {
     pub timeouts: TimeoutsConfig,
 }
 
-/// Default vocabulary hints for Qwen3-ASR 1.7B v5 (agentic, coding, and minimal-pair terms).
+/// Default vocabulary hints for Qwen3-ASR 1.7B v6 (agentic, coding, and minimal-pair terms).
 pub const DEFAULT_PROMPT: &str = "T3 Code, Echo, subagent, subagents, spin up a subagent, delegate, orchestrator, worktree, handoff, context window, system prompt, tool call, MCP server, slash command, investigate the cause, root cause, reproduce, add a feature, refactor, wire up, smoke test, regression test, code review, open a PR, pull request, merge conflict, rebase, branch, sidebar, thread, parse, pass, file path, patch, cache, catch, build failed, loading state, edge case, race condition, stack trace, rollback, fallback, hotfix, TypeScript, JavaScript, Python, React, Next.js, Node.js, npm, pnpm, GitHub, PostgreSQL, Docker, API, middleware, webhook, async, localhost, JSON, SQL, CLI, endpoint";
 
 impl Default for TranscriptionConfig {
