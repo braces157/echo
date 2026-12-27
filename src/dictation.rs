@@ -34,7 +34,7 @@ const MARGIN: usize = SECOND * 3 / 10;
 /// The key or button that stops the recording can be heard right before it ends.
 const STOP_CLICK: usize = SECOND / 10;
 /// Before the engine has to hear more than this, half of it is left behind. Matches four full
-/// 8-second audio windows (32 s), covering Qwen3-ASR v5's 15–30 s long prompts cleanly.
+/// 8-second audio windows (32 s), covering Qwen3-ASR v6's 15–30 s long prompts cleanly.
 const LONG: usize = 32 * SECOND;
 /// The engine has no room for more than this at once.
 const MOST: usize = 40 * SECOND;

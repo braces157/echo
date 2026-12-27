@@ -178,7 +178,7 @@ fn is_the_same(weights: &Weights, name: &str, other: &str) -> Result<bool, Strin
 }
 
 /// The half that turns sound into something the other half understands.
-pub fn listener(name: &str, config: &Config, weights: &Weights) -> Result<Model, String> {
+pub fn listener(name: &str, config: &Config, weights: &Weights, audio_f16: bool) -> Result<Model, String> {
     const ENDS: [(&str, &str); 7] = [
         ("conv2d1", "a.conv2d.1"),
         ("conv2d2", "a.conv2d.2"),
@@ -207,7 +207,7 @@ pub fn listener(name: &str, config: &Config, weights: &Weights) -> Result<Model,
     model.set("general.architecture", Value::Text("clip".into()));
     model.set("general.type", Value::Text("mmproj".into()));
     model.set("general.name", Value::Text(name.into()));
-    model.set("general.file_type", Value::Count(7));
+    model.set("general.file_type", Value::Count(if audio_f16 { 1 } else { 7 }));
     model.set("general.quantization_version", Value::Count(2));
     model.set("clip.has_audio_encoder", Value::Flag(true));
     model.set("clip.audio.projector_type", Value::Text("qwen3a".into()));
@@ -234,7 +234,7 @@ pub fn listener(name: &str, config: &Config, weights: &Weights) -> Result<Model,
             if part == "bias" && weights.find(&from).is_none() {
                 continue; // Not every layer has one.
             }
-            let stored = if from.contains(".conv") { Stored::Half } else { Stored::Bytes };
+            let stored = if audio_f16 || from.contains(".conv") { Stored::Half } else { Stored::Bytes };
             let mut table = table(weights, &from, &format!("{to}.{part}"), stored)?;
             if from.contains(".conv2d") && part == "bias" {
                 // One number for each picture, as wide and high as that is.

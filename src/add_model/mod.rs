@@ -31,12 +31,13 @@ pub fn run() -> ExitCode {
     // It keeps every processor core busy for a while. Whatever else is going on comes first.
     let _ = unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) };
     println!("\n  Add a model to Echo\n");
-    let (chosen_name, mut dropped) = parse_args(std::env::args_os().skip(1));
+    let options = parse_args(std::env::args_os().skip(1));
+    let mut dropped = options.paths;
     if dropped.is_empty() {
         dropped.extend(ask("Drop the folder or zip file of your model here, then press Enter:"));
     }
     let result = match dropped.first() {
-        Some(_) => add(&dropped, chosen_name.as_deref()),
+        Some(_) => add(&dropped, options.name.as_deref(), &options.quant, options.audio_f16),
         None => Err("Nothing was dropped.".to_string()),
     };
     if let Err(problem) = &result {
@@ -49,8 +50,18 @@ pub fn run() -> ExitCode {
     if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
-fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> (Option<String>, Vec<PathBuf>) {
+#[derive(Debug, PartialEq, Eq)]
+struct CliOptions {
+    name: Option<String>,
+    quant: String,
+    audio_f16: bool,
+    paths: Vec<PathBuf>,
+}
+
+fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> CliOptions {
     let mut name = None;
+    let mut quant = "Q5_K_M".to_string();
+    let mut audio_f16 = false;
     let mut paths = Vec::new();
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -61,11 +72,20 @@ fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> (Option<Str
                     name = Some(value);
                 }
             }
+        } else if arg == "--quant" {
+            if let Some(value) = iter.next() {
+                let value = value.to_string_lossy().trim().to_ascii_uppercase();
+                if !value.is_empty() {
+                    quant = value;
+                }
+            }
+        } else if arg == "--audio-f16" {
+            audio_f16 = true;
         } else {
             paths.push(PathBuf::from(arg));
         }
     }
-    (name, paths)
+    CliOptions { name, quant, audio_f16, paths }
 }
 
 /// Dropping something on the window types its path, in quotes if there are spaces in it.
@@ -250,7 +270,7 @@ impl Drop for Temporary {
     }
 }
 
-fn add(dropped: &[PathBuf], chosen_name: Option<&str>) -> Result<(), String> {
+fn add(dropped: &[PathBuf], chosen_name: Option<&str>, quant: &str, audio_f16: bool) -> Result<(), String> {
     let engine = shipped("engine").ok_or("The engine folder is missing next to Echo.")?;
     let models = engine.parent().unwrap_or(&engine).join("models");
     let given = path::absolute(&dropped[0]).unwrap_or_default();
@@ -286,7 +306,7 @@ fn add(dropped: &[PathBuf], chosen_name: Option<&str>) -> Result<(), String> {
     println!("  Model                   {name}");
     match &found {
         Found::Converted(folder) => copy_converted(folder, &made)?,
-        Found::Whole(folder) => convert(&name, folder, &Adapter::default(), &made, &engine)?,
+        Found::Whole(folder) => convert(&name, folder, &Adapter::default(), &made, &engine, quant, audio_f16)?,
         Found::Adapter(folder) => {
             let adapter = Adapter::open(folder)?;
             let around = if given.is_dir() { folder.as_path() } else { given.as_path() };
@@ -298,7 +318,7 @@ fn add(dropped: &[PathBuf], chosen_name: Option<&str>) -> Result<(), String> {
             }
             let whole = whole.ok_or("Without the model this adapter was trained on there is nothing to add it to.")?;
             println!("  Trained parts           {}, added to {}", adapter.len(), whole.display());
-            convert(&name, &whole, &adapter, &made, &engine)?;
+            convert(&name, &whole, &adapter, &made, &engine, quant, audio_f16)?;
             let _ = fs::write(models.join(LAST_BASE), whole.to_string_lossy().as_bytes());
         }
     }
@@ -330,9 +350,15 @@ fn copy_converted(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Turn a trained model into the two files the engine runs.
-fn convert(name: &str, from: &Path, adapter: &Adapter, to: &Path, engine: &Path) -> Result<(), String> {
-    /// How the engine's tool calls it when most numbers take five bits.
-    const SMALL: &str = "Q5_K_M";
+fn convert(
+    name: &str,
+    from: &Path,
+    adapter: &Adapter,
+    to: &Path,
+    engine: &Path,
+    quant: &str,
+    audio_f16: bool,
+) -> Result<(), String> {
     /// The size of model the list of important numbers was made with.
     const KNOWN_WIDTH: usize = 2_048;
 
@@ -345,7 +371,7 @@ fn convert(name: &str, from: &Path, adapter: &Adapter, to: &Path, engine: &Path)
     let failed = |e: io::Error| format!("The new model can't be written: {e}. It needs about 6 GB of free space for a moment.");
     {
         let step = Step::start("Putting it together");
-        convert::listener(name, &config, &weights)?
+        convert::listener(name, &config, &weights, audio_f16)?
             .write(&to.join("audio.gguf"), adapter, |done| step.progress(done * 0.2))
             .map_err(failed)?;
         convert::writer(name, from, &config, &weights)?
@@ -353,17 +379,23 @@ fn convert(name: &str, from: &Path, adapter: &Adapter, to: &Path, engine: &Path)
             .map_err(failed)?;
     }
 
+    if quant.eq_ignore_ascii_case("F16") {
+        return fs::rename(&large, to.join("text.gguf"))
+            .map_err(|e| format!("Can't save F16 text.gguf: {e}"));
+    }
+
     let step = Step::start("Making it smaller");
     let mut shrink = Command::new(engine.join("llama-quantize.exe"));
-    // Which numbers matter most was measured by listening to people. Those keep more digits.
+    // Importance matrix only helps sub-8-bit quantizations; Q8_0 is uniform 8-bit.
     let important = engine.join("importance.gguf");
-    if config.width()? == KNOWN_WIDTH && important.exists() {
+    let use_imatrix = !quant.eq_ignore_ascii_case("Q8_0") && config.width()? == KNOWN_WIDTH && important.exists();
+    if use_imatrix {
         shrink.arg("--imatrix").arg(important);
     }
     let mut shrinking = shrink
         .arg(&large)
         .arg(to.join("text.gguf"))
-        .arg(SMALL)
+        .arg(quant)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -574,5 +606,18 @@ mod tests {
         assert_eq!(look_for_model(&out), Ok(Found::Adapter(out.join("adapter"))));
         assert!(unpack(&folder.join("in"), &out).is_err());
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn cli_options_parse_precision_and_name_flags() {
+        let opts = parse_args(
+            ["--name", "v6-q8", "--quant", "q8_0", "--audio-f16", "adapter", "base"]
+                .into_iter()
+                .map(std::ffi::OsString::from),
+        );
+        assert_eq!(opts.name.as_deref(), Some("v6-q8"));
+        assert_eq!(opts.quant, "Q8_0");
+        assert!(opts.audio_f16);
+        assert_eq!(opts.paths, vec![PathBuf::from("adapter"), PathBuf::from("base")]);
     }
 }

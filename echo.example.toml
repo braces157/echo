@@ -56,11 +56,11 @@ remember_position = true
 provider = "auto"
 
 # Target language code ("auto", "en", "vi", "zh", "ja", "ko", "fr", "de", "es", etc.)
-# "auto" is recommended for Qwen3-ASR 1.7B v5 (100% English stability + automatic English stumble tidying).
+# "auto" is recommended for Qwen3-ASR 1.7B v6 (100% English stability + automatic English stumble tidying).
 language = "auto"
 
 # Names and domain vocabulary the model should expect, separated by commas.
-# Qwen3-ASR 1.7B v5 gets strong coding/agentic keyword accuracy with zero distractor false positives.
+# Qwen3-ASR 1.7B v6 gets strong coding/agentic keyword accuracy with zero distractor false positives.
 # Set to "" to disable vocabulary hints.
 prompt = "T3 Code, Echo, subagent, subagents, spin up a subagent, delegate, orchestrator, worktree, handoff, context window, system prompt, tool call, MCP server, slash command, investigate the cause, root cause, reproduce, add a feature, refactor, wire up, smoke test, regression test, code review, open a PR, pull request, merge conflict, rebase, branch, sidebar, thread, parse, pass, file path, patch, cache, catch, build failed, loading state, edge case, race condition, stack trace, rollback, fallback, hotfix, TypeScript, JavaScript, Python, React, Next.js, Node.js, npm, pnpm, GitHub, PostgreSQL, Docker, API, middleware, webhook, async, localhost, JSON, SQL, CLI, endpoint"
 
