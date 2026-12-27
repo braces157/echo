@@ -1,0 +1,366 @@
+What Echo changes in llama.cpp b13721. All of it is about asking again and again about a recording that keeps growing.
+
+mtmd.dll
+  A recording is listened to in windows of eight seconds. Each one is now named after its own sound instead of after
+  the whole recording, so what was heard before is recognized when the recording has grown since.
+
+llama-server-impl.dll
+  - New sound and the text that comes after it are read in one pass through the model, not in one pass each.
+    llama.cpp plans to do the same: https://github.com/ggml-org/llama.cpp/pull/34852
+  - The engine remembers what it has answered, suggests it to itself the next time, and checks that in the same pass.
+  - Sound is unpacked with a table, which is quicker for long recordings.
+
+Every other file in this folder is the official one. The official versions of these two work as well, only slower.
+
+To build them, unpack the source of b13721, apply this file with "patch -p1", and compile the two libraries (MSVC,
+/O2 /MD) against the official ggml.dll, ggml-base.dll, llama.dll and llama-common.dll. The server has no web page and
+no HTTPS built in, because Echo needs neither.
+
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -10,6 +10,7 @@
+ #include "llama.h"
+ #include "llama-cpp.h"
+ #include "../src/llama-ext.h"
++#include "hash/xxhash/xxhash.h"
+ 
+ // fix problem with std::min and std::max
+ #if defined(_WIN32)
+@@ -385,6 +386,46 @@
+     uint32_t n_tokens = 0;
+     std::vector<float> embd;        // filled by the first encode
+     std::shared_ptr<const mtmd_gen_ref> gen_ref; // gen-side reference of a predefined voice, if any
++};
++
++// qwen3a encodes every window of 800 mel frames on its own, so a window can be named after the samples it is
++// made of instead of after the whole recording. When a recording has grown since the last question, all the
++// windows that were full are then still known, and the prompt cache keeps them.
++//
++// The whole recording has a say in one more thing: values more than 80 dB below its loudest frame are cut off.
++// So the level of the loudest moment, in steps of 10 dB, is part of the name.
++struct mtmd_qwen3a_window_names {
++    static constexpr int64_t window = 800; // mel frames, see mtmd_audio_preprocessor_qwen3a::process()
++
++    const std::vector<float> & samples;
++    const int64_t hop;
++    const int64_t half_fft;
++    int level;
++
++    mtmd_qwen3a_window_names(const mtmd_hparams & hparams, const std::vector<float> & samples)
++        : samples(samples), hop(hparams.audio_hop_len), half_fft(hparams.audio_n_fft / 2) {
++        double loudest = 1e-10;
++        for (size_t begin = 0; begin < samples.size(); begin += (size_t) hop) {
++            const size_t end = std::min(samples.size(), begin + (size_t) hop);
++            float energy = 0.0f;
++            for (size_t i = begin; i < end; i++) {
++                energy += samples[i] * samples[i];
++            }
++            loudest = std::max(loudest, (double) energy);
++        }
++        level = (int) std::floor(std::log10(loudest));
++    }
++
++    std::string name(size_t index, int64_t n_frames) const {
++        const int64_t first = (int64_t) index * window;
++        const int64_t begin = std::max<int64_t>(0, first * hop - half_fft);
++        const int64_t end   = std::min<int64_t>((int64_t) samples.size(), (first + n_frames - 1) * hop + half_fft);
++        GGML_ASSERT(begin < end);
++        const XXH128_hash_t hash = XXH3_128bits(samples.data() + begin, (size_t) (end - begin) * sizeof(float));
++        char text[64];
++        snprintf(text, sizeof(text), "%016llx%016llx:%d", (unsigned long long) hash.high64, (unsigned long long) hash.low64, level);
++        return text;
++    }
+ };
+ 
+ struct mtmd_audio_tokens {
+@@ -2394,6 +2435,12 @@
+                 };
+                 cur.entries.emplace_back(std::move(chunk));
+             } else
++            {
++            std::unique_ptr<mtmd_qwen3a_window_names> window_names;
++            if (ctx->ctx_a->model.proj_type == PROJECTOR_TYPE_QWEN3A && source->needs_compute() && !bitmap->id.empty()) {
++                window_names = std::make_unique<mtmd_qwen3a_window_names>(ctx->ctx_a->model.hparams, source->samples);
++            }
++
+             // consider each mel_spec as a separate audio chunk
+             // TODO: maybe support batching, but this may come with memory cost
+             for (size_t i = 0; i < source->entries.size(); i++) {
+@@ -2422,7 +2469,7 @@
+                 mtmd_audio_tokens_ptr audio_tokens(new mtmd_audio_tokens);
+                 audio_tokens->n_tokens = n_tokens;
+                 audio_tokens->batch_f32 = std::move(batch_f32);
+-                audio_tokens->id = bitmap->id; // optional
++                audio_tokens->id = window_names ? window_names->name(i, audio_tokens->batch_f32.entries[0].nx()) : bitmap->id; // optional
+                 if (source->needs_compute()) {
+                     audio_tokens->source = source;
+                     audio_tokens->source_idx = (uint32_t) i;
+@@ -2437,6 +2484,7 @@
+                     std::move(audio_tokens),
+                 };
+                 cur.entries.emplace_back(std::move(chunk));
++            }
+             }
+ 
+             if (!ctx->aud_end.empty()) {
+--- a/tools/server/server-common.cpp
++++ b/tools/server/server-common.cpp
+@@ -372,57 +372,43 @@
+              "abcdefghijklmnopqrstuvwxyz"
+              "0123456789+/";
+ 
+-static inline bool is_base64(uint8_t c) {
+-    return (isalnum(c) || (c == '+') || (c == '/'));
+-}
+-
+ static inline raw_buffer base64_decode(const std::string & encoded_string) {
+-    int i = 0;
+-    int j = 0;
+-    int in_ = 0;
+-
+-    int in_len = encoded_string.size();
+-
+-    uint8_t char_array_4[4];
+-    uint8_t char_array_3[3];
++    // a table instead of a search per character: a minute of audio has two and a half million of them
++    static const std::array<int8_t, 256> values = [] {
++        std::array<int8_t, 256> v;
++        v.fill(-1);
++        for (size_t i = 0; i < base64_chars.size(); i++) {
++            v[(uint8_t) base64_chars[i]] = (int8_t) i;
++        }
++        return v;
++    }();
+ 
+     raw_buffer ret;
+-
+-    while (in_len-- && (encoded_string[in_] != '=') && is_base64(encoded_string[in_])) {
+-        char_array_4[i++] = encoded_string[in_]; in_++;
+-        if (i == 4) {
+-            for (i = 0; i < 4; i++) {
+-                char_array_4[i] = base64_chars.find(char_array_4[i]);
+-            }
+-
+-            char_array_3[0] = ((char_array_4[0]      ) << 2) + ((char_array_4[1] & 0x30) >> 4);
+-            char_array_3[1] = ((char_array_4[1] & 0xf) << 4) + ((char_array_4[2] & 0x3c) >> 2);
+-            char_array_3[2] = ((char_array_4[2] & 0x3) << 6) +   char_array_4[3];
+-
+-            for (i = 0; (i < 3); i++) {
+-                ret.push_back(char_array_3[i]);
+-            }
+-
+-            i = 0;
+-        }
+-    }
+-
+-    if (i) {
+-        for (j = i; j < 4; j++) {
+-            char_array_4[j] = 0;
+-        }
+-
+-        for (j = 0; j < 4; j++) {
+-            char_array_4[j] = base64_chars.find(char_array_4[j]);
+-        }
+-
+-        char_array_3[0] = ((char_array_4[0]      ) << 2) + ((char_array_4[1] & 0x30) >> 4);
+-        char_array_3[1] = ((char_array_4[1] & 0xf) << 4) + ((char_array_4[2] & 0x3c) >> 2);
+-        char_array_3[2] = ((char_array_4[2] & 0x3) << 6) +   char_array_4[3];
+-
+-        for (j = 0; j < i - 1; j++) {
+-            ret.push_back(char_array_3[j]);
+-        }
++    ret.reserve(encoded_string.size() / 4 * 3 + 3);
++
++    uint32_t bits = 0;
++    int n = 0;
++
++    for (const char c : encoded_string) {
++        const int8_t value = values[(uint8_t) c];
++        if (value < 0) {
++            break; // padding, or the end of what can be read
++        }
++        bits = bits << 6 | (uint32_t) value;
++        if (++n == 4) {
++            ret.push_back((uint8_t) (bits >> 16));
++            ret.push_back((uint8_t) (bits >> 8));
++            ret.push_back((uint8_t) bits);
++            n = 0;
++        }
++    }
++
++    // two characters are left for one byte, three for two
++    if (n > 1) {
++        ret.push_back((uint8_t) (bits >> (6 * n - 8)));
++    }
++    if (n > 2) {
++        ret.push_back((uint8_t) (bits >> 2));
+     }
+ 
+     return ret;
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -61,8 +61,9 @@
+         return { params.n_batch, 1 };
+     }
+ 
++    // twice, because the first draft may be that long, see add_draft_after_prompt()
+     auto result = common_speculative_get_output_limits(
+-            params.n_batch, params.n_parallel, common_speculative_n_max(&params.speculative));
++            params.n_batch, params.n_parallel, 2 * common_speculative_n_max(&params.speculative));
+ 
+     result.total   = std::max<int32_t>(1, result.total);
+     result.per_seq = std::max<int32_t>(1, result.per_seq);
+@@ -4770,7 +4771,7 @@
+                             n_swa > 0);
+ 
+                     // TODO: do the same for all models, then remove process_mtmd_chunk()
+-                    if (use_mixed_batch() && !slot.can_split() && input_tokens.has_mtmd) {
++                    if ((use_mixed_batch() && !slot.can_split() && input_tokens.has_mtmd) || can_mix_prompt(slot)) {
+                         if (!add_prompt_mixed(slot)) {
+                             return;
+                         }
+@@ -4929,6 +4930,8 @@
+                         slot.i_batch     = batch.size() - 1;
+ 
+                         slot.init_sampler();
++
++                        add_draft_after_prompt(slot);
+                     } else {
+                         // skip ordinary mid-prompt checkpoints, unless the batch starts a user
+                         // message or we are near the end of the prompt
+@@ -4974,6 +4977,96 @@
+     // TODO @ngxson : maybe remove this once we use "mixed" batch everywhere
+     bool use_mixed_batch() const {
+         return !llama_get_memory(ctx_tgt) || !llama_get_causal_attn(ctx_tgt);
++    }
++
++    // every pass through the model has a price, however little there is to read, so text and media are read in one
++    // as long as the rest of the prompt fits in the batch and nothing needs a stop on the way
++    bool can_mix_prompt(const server_slot & slot) const {
++        return mctx && slot.task->type == SERVER_TASK_TYPE_COMPLETION && slot.task->tokens.has_mtmd &&
++            !slot.task->is_parent() && !slot.task->is_child() && slot.n_tokens_split == -1 &&
++            !ctx_dft && ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_PART && n_swa == 0 &&
++            llama_get_causal_attn(ctx_tgt) && !mtmd_decode_use_non_causal(mctx, nullptr) && !lora_all_alora(slot.lora) &&
++            batch.size() + slot.task->n_tokens() - slot.prompt.n_tokens() <= (int32_t) llama_n_batch(ctx_tgt);
++    }
++
++    // what probably comes after the prompt is checked in the same pass that reads the end of the prompt
++    void add_draft_after_prompt(server_slot & slot) {
++        if (!slot.can_speculate() || ctx_dft || ctx_tgt_seq_rm_type != COMMON_CONTEXT_SEQ_RM_TYPE_PART ||
++                slot.task->type != SERVER_TASK_TYPE_COMPLETION || slot.task->is_parent() || slot.task->is_child() ||
++                !slot.has_budget()) {
++            return;
++        }
++
++        const int n_draft_max = std::min(slot.get_n_draft_max(), (int) llama_n_batch(ctx_tgt) - batch.size());
++
++        auto & prompt = slot.spec_prompt;
++        prompt = slot.prompt.tokens.get_text_tokens();
++        if (prompt.empty()) {
++            return;
++        }
++
++        common_speculative_begin(spec.get(), slot.id, prompt);
++        slot.spec_draft_q.clear();
++
++        // a few more tokens hardly change the price of this pass, so this draft may be twice as long as the others
++        llama_tokens draft;
++        for (int i = 0; i < 2 && (int) draft.size() < n_draft_max; i++) {
++            const llama_token id_last = prompt.back();
++            prompt.pop_back();
++
++            auto & params = common_speculative_get_draft_params(spec.get(), slot.id);
++            params = {
++                /* .drafting = */ true,
++                /* .n_max    = */ n_draft_max - (int) draft.size(),
++                /* .pos0     = */ slot.prompt.tokens.pos_next() + (llama_pos) draft.size() - 1,
++                /* .id_last  = */ id_last,
++                /* .prompt   = */ &prompt,
++                /* .result   = */ &slot.spec_draft,
++                /* .result_q = */ nullptr,
++                /* .temp     = */ slot.task->params.sampling.temp,
++                /* .seed     = */ slot.task->params.sampling.seed,
++            };
++            common_speculative_draft(spec.get());
++            params.drafting = false;
++
++            prompt.push_back(id_last);
++            prompt.insert(prompt.end(), slot.spec_draft.begin(), slot.spec_draft.end());
++            draft .insert(draft .end(), slot.spec_draft.begin(), slot.spec_draft.end());
++
++            const bool is_done = slot.spec_draft.empty();
++            slot.spec_draft.clear();
++            if (is_done) {
++                break;
++            }
++        }
++
++        if (draft.empty()) {
++            return;
++        }
++
++        // the last token of the prompt takes the place of the sampled one, see handle_last_sampled_token()
++        slot.stats.n_draft_tokens += draft.size();
++        slot.spec_i_batch.push_back(batch.size() - 1);
++        for (const auto token : draft) {
++            slot.spec_i_batch.push_back(batch.size());
++            const bool add_ok = batch.add(slot.id, token, slot.prompt.tokens.pos_next(), /* output = */ true, /* is_prompt = */ false);
++            GGML_ASSERT(add_ok);
++            slot.prompt.tokens.push_back(token);
++        }
++        slot.spec_draft = std::move(draft);
++    }
++
++    // the next prompt is often the same with a bit more at its end, and so is the answer to it
++    void learn_answer(server_slot & slot) {
++        if (!slot.can_speculate() || ctx_dft || slot.task->type != SERVER_TASK_TYPE_COMPLETION) {
++            return;
++        }
++
++        auto tokens = slot.prompt.tokens.get_text_tokens();
++        if (tokens.empty() || tokens.back() != slot.sampled) {
++            tokens.push_back(slot.sampled); // it has not been decoded
++        }
++        common_speculative_begin(spec.get(), slot.id, tokens);
+     }
+ 
+     // add the rest of the prompt to the batch, the mtmd chunks are added as embeddings next to the text tokens
+@@ -5121,7 +5214,7 @@
+ 
+         // TODO @ngxson : dft model may have different n_embd than the tgt model, so we check & reject if that's the case
+         // this case is not currently used by any models, but may need to be supported in the future
+-        if (spec && batch.has_embd()) {
++        if (spec && model_dft && batch.has_embd()) {
+             if (llama_model_n_embd_inp(model_dft) != llama_model_n_embd_inp(model_tgt)) {
+                 SRV_ERR("%s", "unsupported batch.has_embd + spec case\n");
+                 throw std::runtime_error("unsupported batch.has_embd + spec case");
+@@ -5315,7 +5408,12 @@
+                 // prompt evaluated for next-token prediction
+                 slot.state = SLOT_STATE_GENERATING;
+ 
+-                if (slot.can_speculate()) {
++                if (!slot.spec_draft.empty()) {
++                    // there is a draft to check already, see add_draft_after_prompt()
++                    slot.i_batch      = -1;
++                    slot.t_print_last = ggml_time_us();
++                    slot.n_gen_last   = 0;
++                } else if (slot.can_speculate()) {
+                     common_speculative_begin(spec.get(), slot.id, slot.prompt.tokens.get_text_tokens());
+                 }
+             } else if (slot.state != SLOT_STATE_GENERATING) {
+@@ -5365,6 +5463,7 @@
+                 // release slot because of stop condition
+                 slot.print_timings();
+                 send_final_response(slot);
++                learn_answer(slot);
+                 slot.release();
+ 
+                 return;
+@@ -5509,6 +5608,7 @@
+                 if (!process_token(result, slot)) {
+                     slot.print_timings();
+                     send_final_response(slot);
++                    learn_answer(slot);
+                     slot.release();
+ 
+                     return;

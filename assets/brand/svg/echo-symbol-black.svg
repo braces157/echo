@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Echo logo symbol (one-colour ink)</title>
+  <g id="symbol">
+    <path fill="#111113" fill-rule="evenodd" d="M 32 40 H 160 V 216 H 32 V 200 H 16 V 56 H 32 Z M 42 104 H 62 V 152 H 42 Z M 78 72 H 98 V 184 H 78 Z M 114 90 H 134 V 166 H 114 Z"/>
+    <path id="signal" fill="#111113" fill-rule="evenodd" d="M 176 40 H 224 V 56 H 240 V 200 H 224 V 216 H 176 Z M 194 114 H 222 V 142 H 194 Z"/>
+  </g>
+</svg>

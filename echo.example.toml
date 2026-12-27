@@ -1,0 +1,130 @@
+# Echo configuration file
+# Echo loads from %APPDATA%\Echo\config.toml (or ./echo.toml beside echo.exe if present).
+schema_version = 1
+
+[general]
+# Global shortcut to trigger dictation (e.g. "Ctrl+Shift+Space", "Alt+Space", "Ctrl+Alt+D")
+hotkey = "Ctrl+Shift+Space"
+# "toggle" (press once to start, press again or click Stop to finish)
+# or "push_to_talk" (hold shortcut while speaking, release to transcribe & paste)
+recording_mode = "toggle"
+# Automatically stop recording and transcribe after you finish speaking and pause (toggle mode)
+auto_stop_on_silence = false
+# Seconds of silence after speech before auto-stop triggers (e.g. 5.0, 6.0, 7.0)
+auto_stop_silence_seconds = 6.0
+# Start Echo automatically when you sign in to Windows (HKCU\...\Run)
+launch_at_startup = false
+# Short key clicks when a recording starts, stops, is cancelled or fails
+sound_effects = true
+sound_volume = 0.35
+# Paste strategy: "clipboard" (recommended, preserves previous clipboard) or "unicode"
+paste_mode = "clipboard"
+# Put back whatever was on the clipboard (text, screenshots, files) this many ms after pasting
+restore_clipboard = true
+restore_clipboard_delay_ms = 350
+
+[audio]
+# Specific Windows microphone endpoint ID (empty = system default microphone).
+# Pick one easily from the tray/pill menu under Microphone.
+device_id = ""
+# Remove low-frequency rumble/hum (80 Hz high-pass) and steady background noise (fans, AC, hiss)
+noise_suppression = true
+# Speech-aware automatic volume leveling and soft peak limiter to keep voices clear without clipping
+auto_gain = true
+
+[pill]
+# Pill hardware finish:
+#   "field_aluminum" (default: warm aluminum with an LED display)
+#   "field_carbon"   (the same in matte dark titanium)
+#   "monolith"       (flat black, with plain bars instead of a display)
+style = "field_aluminum"
+# Optional saved pill anchor (horizontal fraction 0.0..1.0 and bottom offset in DIPs)
+# Leave empty/default to center horizontally 24 DIP above the active monitor taskbar.
+anchor_x = 0.5
+bottom_offset_dip = 24
+# Remember dragged pill position across sessions
+remember_position = true
+
+[transcription]
+# What turns speech into text:
+#   "auto"    -> your own model if one has been added, else the http server if endpoint_url is
+#                set, else the command if executable is set, else demo mode
+#   "local"   -> your own model, run by the engine that comes with Echo
+#   "http"    -> an OpenAI-compatible or whisper.cpp server
+#   "command" -> any program that prints the text of a WAV file
+#   "demo"    -> no model at all: real microphone, pill and pasting, placeholder text
+provider = "auto"
+
+# Target language code ("auto", "en", "vi", "zh", "ja", "ko", "fr", "de", "es", etc.)
+# "auto" is recommended for Qwen3-ASR 1.7B v5 (100% English stability + automatic English stumble tidying).
+language = "auto"
+
+# Names and domain vocabulary the model should expect, separated by commas.
+# Qwen3-ASR 1.7B v5 gets strong coding/agentic keyword accuracy with zero distractor false positives.
+# Set to "" to disable vocabulary hints.
+prompt = "T3 Code, Echo, subagent, subagents, spin up a subagent, delegate, orchestrator, worktree, handoff, context window, system prompt, tool call, MCP server, slash command, investigate the cause, root cause, reproduce, add a feature, refactor, wire up, smoke test, regression test, code review, open a PR, pull request, merge conflict, rebase, branch, sidebar, thread, parse, pass, file path, patch, cache, catch, build failed, loading state, edge case, race condition, stack trace, rollback, fallback, hotfix, TypeScript, JavaScript, Python, React, Next.js, Node.js, npm, pnpm, GitHub, PostgreSQL, Docker, API, middleware, webhook, async, localhost, JSON, SQL, CLI, endpoint"
+
+# Maximum single dictation duration in seconds
+max_recording_seconds = 300
+
+# Anything quieter than this counts as silence. A recording with nothing louder in it is not sent
+# to the model (0.0 disables)
+silence_rms_threshold = 0.0025
+
+[transcription.local]
+# The folder of the model to use. Empty: the one that was added last ("Add model.cmd").
+model_path = ""
+# Load the model when Echo starts, so that it is ready for the first dictation
+auto_start = true
+# Minutes without a dictation until the model is put to sleep, which gives back over 2 GB of memory.
+# The shortcut wakes it up in about a second.
+sleep_after_minutes = 10
+
+[transcription.http]
+# Examples:
+#   http://127.0.0.1:8000/v1/audio/transcriptions   (vLLM and other OpenAI-compatible servers)
+#   http://127.0.0.1:8080/inference                 (whisper.cpp)
+endpoint_url = ""
+# "openai" (sends model + response_format=json) or "whisper_cpp" (omits model field)
+profile = "openai"
+model = "echo-qwen3-asr"
+# Optional health endpoint (empty = derive /health on same host when local)
+health_url = ""
+# Environment variable name holding optional Bearer API key (never store secrets in TOML)
+api_key_env = "ECHO_ASR_API_KEY"
+
+[transcription.command]
+# Arbitrary executable invoked with audio WAV path placeholder "{audio_path}"
+executable = ""
+args = ["{audio_path}"]
+# "text" (raw stdout) or "json" (expects {"text": "..."})
+output_format = "text"
+
+[transcription.demo]
+# Text pasted in demo mode so you can verify the full record -> stop -> paste loop immediately.
+# Supports {duration_s} placeholder.
+text = "Hello from Echo — ready for your custom Qwen3-ASR 1.7B model ({duration_s}s recorded)."
+delay_ms = 550
+
+[transcription.timeouts]
+connect_ms = 3000
+health_ms = 2000
+startup_ms = 180000
+inference_ms = 120000
+
+[training]
+# Save each useful recording (16 kHz mono WAV) and its transcript (metadata.jsonl) locally so
+# you can fine-tune your model on your own voice. Nothing leaves this computer.
+enabled = true
+# Where to keep the dataset. Empty: %LOCALAPPDATA%\Echo\training.
+folder = ""
+# Ignore recordings shorter than this (seconds) after trimming silence
+min_duration_s = 0.5
+# Recordings longer than this (seconds) are still saved, but flagged for review because speech
+# models train best on clips under ~30 seconds
+max_clip_seconds = 30.0
+# Keep at most this many copies of the exact same normalized phrase (0 disables deduplication),
+# so frequent words like "yes" or "ok" don't skew training
+max_duplicate_phrases = 3
+# Stop saving once the audio folder reaches this size in MB (0 = unlimited)
+max_storage_mb = 2048

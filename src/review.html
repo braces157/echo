@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo · Training Review</title>
+<style>
+  :root {
+    --bg: #0B0C0F;
+    --surface: #13151A;
+    --surface-2: #1A1D24;
+    --border: #252934;
+    --border-strong: #343A48;
+    --ink: #F2F2F0;
+    --muted: #8E8E93;
+    --signal: #FF4A1C;
+    --signal-soft: rgba(255, 74, 28, 0.14);
+    --mint: #46DE98;
+    --mint-soft: rgba(70, 222, 152, 0.13);
+    --amber: #F5A623;
+    --amber-soft: rgba(245, 166, 35, 0.14);
+    --danger: #FF5C5C;
+    --danger-soft: rgba(255, 92, 92, 0.14);
+    --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand svg { width: 22px; height: 22px; flex-shrink: 0; }
+  .brand small { color: var(--muted); font-weight: 400; margin-left: 2px; }
+
+  .stats-pill {
+    display: flex; align-items: center; gap: 12px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+  }
+  .stats-pill strong { color: var(--ink); font-weight: 600; }
+  .stats-pill .c-mint { color: var(--mint); }
+  .stats-pill .c-amber { color: var(--amber); }
+
+  .progress-wrap { flex: 1; max-width: 180px; height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--mint); width: 0%; transition: width 0.25s ease; }
+
+  .header-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 500;
+    color: var(--ink); background: var(--surface-2); border: 1px solid var(--border-strong);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: background 0.12s, border-color 0.12s, transform 0.08s;
+  }
+  button:hover:not(:disabled) { background: #232732; border-color: #464E60; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  button.primary { background: var(--mint); color: #0B0C0F; border-color: var(--mint); font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #5ce8a7; border-color: #5ce8a7; }
+
+  button.signal { background: var(--signal); color: #FFFFFF; border-color: var(--signal); font-weight: 600; }
+  button.signal:hover:not(:disabled) { background: #ff6238; border-color: #ff6238; }
+
+  button.danger { color: var(--danger); border-color: rgba(255, 92, 92, 0.35); background: var(--danger-soft); }
+  button.danger.armed { background: var(--danger); color: #fff; border-color: var(--danger); font-weight: 600; }
+
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 6px 8px; }
+  button.ghost:hover:not(:disabled) { color: var(--ink); background: var(--surface-2); }
+
+  kbd {
+    font-family: var(--font-mono); font-size: 11px; padding: 1px 5px;
+    border-radius: 4px; background: rgba(255,255,255,0.08); color: inherit; opacity: 0.85;
+  }
+  button.primary kbd, button.signal kbd { background: rgba(0,0,0,0.18); }
+
+  main { display: grid; grid-template-columns: 330px 1fr; flex: 1; min-height: 0; }
+
+  aside {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .queue-controls { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+  .tab {
+    border: none; background: transparent; color: var(--muted); padding: 5px 4px; font-size: 12px;
+    border-radius: 6px; justify-content: center;
+  }
+  .tab.active { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+  .search {
+    width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 10px; font-size: 13px; outline: none;
+  }
+  .search:focus { border-color: var(--signal); }
+
+  .queue-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .clip-row {
+    text-align: left; width: 100%; display: flex; flex-direction: column; gap: 5px;
+    padding: 9px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent;
+    cursor: pointer; transition: background 0.1s, border-color 0.1s;
+  }
+  .clip-row:hover { background: var(--surface-2); }
+  .clip-row.selected { background: var(--surface-2); border-color: var(--signal); }
+  .clip-row-top { display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .dot.verified { background: var(--mint); }
+  .dot.review { background: var(--amber); }
+  .dot.clean { background: #5A6275; }
+  .clip-row-text {
+    font-size: 13px; color: var(--ink); line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .clip-row-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .mini-tag {
+    font-family: var(--font-mono); font-size: 10px; padding: 1px 6px; border-radius: 4px;
+    background: var(--amber-soft); color: var(--amber);
+  }
+
+  .stage {
+    overflow-y: auto; padding: 24px 32px; display: flex; flex-direction: column; gap: 18px;
+    max-width: 920px; width: 100%; margin: 0 auto;
+  }
+
+  .empty-state {
+    margin: auto; text-align: center; max-width: 420px; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .empty-state h2 { margin: 0; color: var(--ink); font-size: 18px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+
+  .meta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    font-family: var(--font-mono); font-size: 11px; padding: 3px 8px; border-radius: 6px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.verified { background: var(--mint-soft); border-color: rgba(70, 222, 152, 0.35); color: var(--mint); font-weight: 600; }
+  .badge.review { background: var(--amber-soft); border-color: rgba(245, 166, 35, 0.35); color: var(--amber); font-weight: 600; }
+  .badge.clean { color: var(--ink); }
+
+  .wave-box {
+    position: relative; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; cursor: pointer; user-select: none;
+  }
+  canvas#waveform { display: block; width: 100%; height: 84px; }
+  .wave-times {
+    display: flex; justify-content: space-between; margin-top: 6px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+  }
+
+  .transport { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .speed-group { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .speed-btn { border: none; background: transparent; padding: 4px 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); border-radius: 6px; }
+  .speed-btn.active { background: var(--surface-2); color: var(--ink); }
+  .toggle-label {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--muted); cursor: pointer; user-select: none;
+  }
+  .toggle-label input { accent-color: var(--signal); }
+
+  .notice {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 11px 14px; border-radius: 9px;
+    background: var(--amber-soft); border: 1px solid rgba(245, 166, 35, 0.3);
+    font-size: 13px;
+  }
+  .notice-item { display: flex; align-items: baseline; gap: 8px; }
+  .notice-code { font-family: var(--font-mono); font-size: 11px; color: var(--amber); font-weight: 600; }
+  .notice-desc { color: var(--ink); opacity: 0.92; }
+
+  .helper-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-radius: 9px;
+    background: var(--surface-2); border: 1px solid var(--border); font-size: 13px;
+  }
+  .helper-strip span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .helper-strip strong { color: var(--ink); font-weight: 500; }
+
+  .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .editor-head label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  select {
+    background: var(--bg); color: var(--ink); border: 1px solid var(--border-strong);
+    border-radius: 7px; padding: 5px 10px; font-family: inherit; font-size: 13px; outline: none;
+  }
+  select:focus { border-color: var(--signal); }
+
+  textarea#transcript {
+    width: 100%; min-height: 112px; resize: vertical;
+    background: var(--bg); color: var(--ink); border: 1px solid var(--border-strong);
+    border-radius: 9px; padding: 12px 14px;
+    font-family: var(--font-sans); font-size: 16px; line-height: 1.5; outline: none;
+  }
+  textarea#transcript:focus { border-color: var(--signal); box-shadow: 0 0 0 2px var(--signal-soft); }
+
+  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .actions .spacer { flex: 1; }
+
+  .shortcuts {
+    display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted);
+    padding-top: 4px; border-top: 1px solid var(--border);
+  }
+
+  .export-bar {
+    display: none; align-items: center; flex-wrap: wrap; gap: 12px;
+    padding: 10px 18px; background: #161922; border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .export-bar.open { display: flex; }
+  .export-result { font-family: var(--font-mono); font-size: 12px; color: var(--mint); margin-left: auto; }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; padding: 10px 14px; border-radius: 8px;
+    background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--ink);
+    font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.16s, transform 0.16s;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.ok { border-color: var(--mint); color: var(--mint); }
+  .toast.err { border-color: var(--danger); color: var(--danger); }
+
+  @media (max-width: 780px) {
+    main { grid-template-columns: 1fr; }
+    aside { max-height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
+    .stage { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 256 256" aria-hidden="true">
+      <path fill="#F2F2F0" fill-rule="evenodd" d="M 32 32 H 160 V 224 H 32 V 208 H 16 V 48 H 32 Z M 48 96 H 64 V 160 H 48 Z M 80 64 H 96 V 192 H 80 Z M 112 80 H 128 V 176 H 112 Z"/>
+      <path fill="#FF4A1C" d="M 176 32 H 224 V 48 H 240 V 208 H 224 V 224 H 176 Z"/>
+    </svg>
+    <span>Echo <small>Training Review</small></span>
+  </div>
+
+  <div class="stats-pill" id="statsPill">Loading…</div>
+  <div class="progress-wrap" title="Verified progress"><div class="progress-fill" id="progressFill"></div></div>
+
+  <div class="header-actions">
+    <button id="refreshBtn" title="Reload clips from disk">Refresh</button>
+    <button id="exportToggleBtn" class="signal">Export for Training</button>
+  </div>
+</header>
+
+<div class="export-bar" id="exportBar">
+  <label class="toggle-label" style="margin-left:0">
+    <input type="checkbox" id="exportIncludeClean"> Include unverified clean clips
+  </label>
+  <label class="toggle-label" style="margin-left:0">
+    <input type="checkbox" id="exportCap30" checked> Max 30 s per clip (Qwen3-ASR)
+  </label>
+  <button id="exportRunBtn" class="primary">Write Training JSONL</button>
+  <span class="export-result" id="exportResult"></span>
+</div>
+
+<main>
+  <aside>
+    <div class="queue-controls">
+      <div class="tabs" id="filterTabs">
+        <button class="tab" data-filter="review">Review</button>
+        <button class="tab" data-filter="unverified">Unverified</button>
+        <button class="tab" data-filter="verified">Verified</button>
+        <button class="tab" data-filter="all">All</button>
+      </div>
+      <input class="search" id="searchInput" type="search" placeholder="Search transcripts or flags…">
+    </div>
+    <div class="queue-list" id="queueList"></div>
+  </aside>
+
+  <section class="stage" id="stage"></section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const TOKEN = params.get("token") || "";
+  if (TOKEN) {
+    history.replaceState(null, "", "/");
+  }
+
+  const REASON_HELP = {
+    possible_correction: "You dictated a similar phrase right after — check if a word was misheard.",
+    model_stuck: "The model entered a repetition loop and had to be rescued.",
+    noisy: "Low signal-to-noise ratio in this clip.",
+    clipped: "Microphone input clipped at full scale.",
+    too_long: "Longer than 30 s — still usable if split later, or keep unchecked for single-clip training.",
+    possible_omission: "Long active speech with very few transcribed words — check for dropped words.",
+    possible_hallucination: "Unusually high word rate — check for hallucinated extra words.",
+    faint_speech: "Speech volume was very close to the noise floor.",
+    too_quiet: "Recording level was very quiet.",
+    user_flagged: "Flagged by you for review.",
+  };
+
+  const DEFAULT_LANGUAGES = [
+    "", "Vietnamese", "English", "Chinese", "Japanese", "Korean",
+    "French", "German", "Spanish", "Thai", "Indonesian"
+  ];
+
+  const state = {
+    folder: "",
+    stats: { verified: 0, clean: 0, review: 0, total_seconds: 0 },
+    clips: [],
+    filter: null,
+    search: "",
+    selectedId: null,
+    speed: 1.0,
+    autoPlay: true,
+    dirty: false,
+    deleteArmedId: null,
+    audio: new Audio(),
+    audioCtx: null,
+    blobUrl: null,
+    peaks: null,
+    raf: 0,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const statsPill = $("statsPill");
+  const progressFill = $("progressFill");
+  const queueList = $("queueList");
+  const stage = $("stage");
+  const searchInput = $("searchInput");
+  const exportBar = $("exportBar");
+  const exportResult = $("exportResult");
+  const toastEl = $("toast");
+
+  let toastTimer = 0;
+  function toast(msg, kind = "") {
+    toastEl.textContent = msg;
+    toastEl.className = "toast show " + kind;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.className = "toast"; }, 2600);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      ...opts,
+      headers: {
+        "X-Echo-Token": TOKEN,
+        ...(opts.body ? { "Content-Type": "application/json" } : {}),
+        ...(opts.headers || {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  function filteredClips() {
+    const q = state.search.trim().toLowerCase();
+    const list = state.clips.filter((c) => {
+      if (state.filter === "review" && (c.verified || c.quality !== "review")) return false;
+      if (state.filter === "unverified" && c.verified) return false;
+      if (state.filter === "verified" && !c.verified) return false;
+      if (q) {
+        const hay = (c.text + " " + (c.raw_text || "") + " " + (c.reasons || []).join(" ") + " " + (c.language || "")).toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    // In unverified/all, surface clips needing review first, newest first within each group.
+    return list.slice().sort((a, b) => {
+      if (state.filter === "unverified") {
+        const ra = a.quality === "review" ? 0 : 1;
+        const rb = b.quality === "review" ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+      }
+      return b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
+    });
+  }
+
+  function renderStats() {
+    const s = state.stats;
+    const total = s.verified + s.clean + s.review;
+    const mins = s.total_seconds >= 60 ? (s.total_seconds / 60).toFixed(1) + " min" : Math.round(s.total_seconds) + " s";
+    statsPill.innerHTML =
+      `<span class="c-mint"><strong>${s.verified}</strong> verified</span>` +
+      `<span>·</span>` +
+      `<span class="c-amber"><strong>${s.review}</strong> review</span>` +
+      `<span>·</span>` +
+      `<span><strong>${s.clean}</strong> clean</span>` +
+      `<span>·</span>` +
+      `<span>${mins}</span>`;
+    progressFill.style.width = total > 0 ? Math.round((s.verified / total) * 100) + "%" : "0%";
+
+    document.querySelectorAll("#filterTabs .tab").forEach((btn) => {
+      const f = btn.dataset.filter;
+      btn.classList.toggle("active", f === state.filter);
+      if (f === "review") btn.textContent = `Review (${s.review})`;
+      if (f === "unverified") btn.textContent = `Todo (${s.review + s.clean})`;
+      if (f === "verified") btn.textContent = `Verified (${s.verified})`;
+      if (f === "all") btn.textContent = `All (${total})`;
+    });
+  }
+
+  function renderQueue() {
+    const list = filteredClips();
+    if (!list.length) {
+      queueList.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">No clips in this filter.</div>`;
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const c of list) {
+      const btn = document.createElement("button");
+      btn.className = "clip-row" + (c.id === state.selectedId ? " selected" : "");
+      const status = c.verified ? "verified" : c.quality === "review" ? "review" : "clean";
+      const lang = c.language ? c.language.slice(0, 2).toUpperCase() : "--";
+      const tags = (c.reasons || []).slice(0, 2).map((r) => `<span class="mini-tag">${esc(r)}</span>`).join("");
+      btn.innerHTML =
+        `<div class="clip-row-top">` +
+          `<span class="dot ${status}"></span>` +
+          `<span>${c.duration_s.toFixed(1)}s</span>` +
+          `<span>${esc(lang)}</span>` +
+          `<span style="margin-left:auto">${esc(c.created_at.slice(5, 16).replace("T", " "))}</span>` +
+        `</div>` +
+        `<div class="clip-row-text">${esc(c.text)}</div>` +
+        (tags ? `<div class="clip-row-tags">${tags}</div>` : "");
+      btn.addEventListener("click", () => selectClip(c.id, false));
+      frag.appendChild(btn);
+    }
+    queueList.innerHTML = "";
+    queueList.appendChild(frag);
+  }
+
+  function esc(str) {
+    return String(str).replace(/[&<>"']/g, (m) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+  }
+
+  function currentClip() {
+    return state.clips.find((c) => c.id === state.selectedId) || null;
+  }
+
+  function renderStage() {
+    const clip = currentClip();
+    state.deleteArmedId = null;
+    if (!clip) {
+      stopAudio();
+      const total = state.clips.length;
+      stage.innerHTML = total === 0
+        ? `<div class="empty-state"><h2>No recordings saved yet</h2><p>Dictate with Echo and your cleaned voice clips will appear here automatically so you can listen, verify, and export them for training.</p></div>`
+        : `<div class="empty-state"><h2>All clear in this view</h2><p>Switch to <strong>Unverified</strong> or <strong>All</strong> on the left, or click <strong>Export for Training</strong> when ready.</p></div>`;
+      return;
+    }
+
+    const statusBadge = clip.verified
+      ? `<span class="badge verified">✓ Verified</span>`
+      : clip.quality === "review"
+        ? `<span class="badge review">Needs Review</span>`
+        : `<span class="badge clean">Auto-Clean (Unverified)</span>`;
+
+    const reasonsHtml = (clip.reasons && clip.reasons.length)
+      ? `<div class="notice">${clip.reasons.map((r) =>
+          `<div class="notice-item"><span class="notice-code">${esc(r)}</span><span class="notice-desc">${esc(REASON_HELP[r] || "Flagged for review.")}</span></div>`
+        ).join("")}</div>`
+      : "";
+
+    const newer = clip.superseded_by ? state.clips.find((c) => c.id === clip.superseded_by) : null;
+    const newerHtml = newer
+      ? `<div class="helper-strip"><span>Follow-up clip: <strong>${esc(newer.text)}</strong></span><button id="useNewerBtn" type="button">Copy newer text</button></div>`
+      : "";
+
+    const rawHtml = clip.raw_text
+      ? `<div class="helper-strip"><span>Raw speech before stumble cleanup: <strong>${esc(clip.raw_text)}</strong></span><button id="useRawBtn" type="button">Use raw speech</button></div>`
+      : "";
+
+    const langs = DEFAULT_LANGUAGES.slice();
+    if (clip.language && !langs.includes(clip.language)) langs.push(clip.language);
+    const langOptions = langs.map((l) =>
+      `<option value="${esc(l)}" ${l === (clip.language || "") ? "selected" : ""}>${l || "Auto / Unknown"}</option>`
+    ).join("");
+
+    const snr = clip.snr_db != null ? `${clip.snr_db.toFixed(1)} dB SNR` : "continuous speech";
+
+    stage.innerHTML = `
+      <div class="card">
+        <div class="meta-row">
+          ${statusBadge}
+          <span class="badge">${clip.duration_s.toFixed(2)}s</span>
+          <span class="badge">${esc(snr)}</span>
+          <span class="badge">${clip.rms_dbfs.toFixed(1)} dBFS</span>
+          ${clip.clipped_pct > 0 ? `<span class="badge">${clip.clipped_pct.toFixed(2)}% clip</span>` : ""}
+          <span class="badge">${esc(clip.model)}</span>
+          <span class="badge" style="margin-left:auto">${esc(clip.id)}</span>
+        </div>
+
+        <div class="wave-box" id="waveBox" title="Click anywhere to seek">
+          <canvas id="waveform"></canvas>
+          <div class="wave-times">
+            <span id="timeCur">0.00s</span>
+            <span id="timeTot">${clip.duration_s.toFixed(2)}s</span>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button id="playBtn" class="signal" type="button">▶ Play <kbd>Ctrl+Space</kbd></button>
+          <button id="replayBtn" type="button">↺ Replay <kbd>Alt+R</kbd></button>
+          <div class="speed-group" id="speedGroup">
+            ${[0.75, 1, 1.25, 1.5].map((sp) =>
+              `<button type="button" class="speed-btn ${state.speed === sp ? "active" : ""}" data-speed="${sp}">${sp}×</button>`
+            ).join("")}
+          </div>
+          <label class="toggle-label">
+            <input type="checkbox" id="autoPlayCheck" ${state.autoPlay ? "checked" : ""}> Auto-play next
+          </label>
+        </div>
+
+        ${reasonsHtml}
+        ${newerHtml}
+        ${rawHtml}
+
+        <div class="editor-head">
+          <label for="transcript">Transcript (edit if anything sounds wrong)</label>
+          <select id="langSelect" aria-label="Language">${langOptions}</select>
+        </div>
+        <textarea id="transcript" spellcheck="false"></textarea>
+
+        <div class="actions">
+          <button id="verifyBtn" class="primary" type="button">✓ Verify &amp; Next <kbd>Ctrl+Enter</kbd></button>
+          <button id="saveBtn" type="button">Save Draft <kbd>Ctrl+S</kbd></button>
+          ${clip.verified ? `<button id="unverifyBtn" type="button">Send Back to Review</button>` : ""}
+          <span class="spacer"></span>
+          <button id="prevBtn" class="ghost" type="button">← Prev</button>
+          <button id="nextBtn" class="ghost" type="button">Next →</button>
+          <button id="deleteBtn" class="danger" type="button">Delete <kbd>Alt+Del</kbd></button>
+        </div>
+
+        <div class="shortcuts">
+          <span><kbd>Ctrl+Space</kbd> Play/Pause</span>
+          <span><kbd>Alt+R</kbd> Replay</span>
+          <span><kbd>Ctrl+Enter</kbd> Verify &amp; Next</span>
+          <span><kbd>Alt+←/→</kbd> Prev/Next</span>
+          <span><kbd>Shift+Click</kbd> Delete instantly</span>
+        </div>
+      </div>
+    `;
+
+    const textarea = $("transcript");
+    textarea.value = clip.text;
+    state.dirty = false;
+    textarea.addEventListener("input", () => { state.dirty = true; });
+    $("langSelect").addEventListener("change", () => { state.dirty = true; });
+
+    $("playBtn").addEventListener("click", togglePlay);
+    $("replayBtn").addEventListener("click", replayAudio);
+    $("verifyBtn").addEventListener("click", () => saveCurrent(true, true));
+    $("saveBtn").addEventListener("click", () => saveCurrent(clip.verified, false));
+    if ($("unverifyBtn")) $("unverifyBtn").addEventListener("click", () => saveCurrent(false, false));
+    $("prevBtn").addEventListener("click", () => stepClip(-1, false));
+    $("nextBtn").addEventListener("click", () => stepClip(1, false));
+    $("deleteBtn").addEventListener("click", (e) => handleDelete(e.shiftKey));
+    $("autoPlayCheck").addEventListener("change", (e) => { state.autoPlay = e.target.checked; });
+
+    if ($("useNewerBtn") && newer) {
+      $("useNewerBtn").addEventListener("click", () => {
+        textarea.value = newer.text;
+        state.dirty = true;
+        textarea.focus();
+      });
+    }
+    if ($("useRawBtn") && clip.raw_text) {
+      $("useRawBtn").addEventListener("click", () => {
+        textarea.value = clip.raw_text;
+        state.dirty = true;
+        textarea.focus();
+      });
+    }
+
+    $("speedGroup").querySelectorAll(".speed-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.speed = parseFloat(b.dataset.speed);
+        state.audio.playbackRate = state.speed;
+        $("speedGroup").querySelectorAll(".speed-btn").forEach((x) => x.classList.toggle("active", x === b));
+      });
+    });
+
+    $("waveBox").addEventListener("click", (e) => {
+      const rect = $("waveform").getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      if (state.audio.duration && isFinite(state.audio.duration)) {
+        state.audio.currentTime = ratio * state.audio.duration;
+        state.audio.play().catch(() => {});
+        updatePlayButton();
+      }
+    });
+
+    if (document.activeElement !== searchInput) {
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    }
+  }
+
+  function stopAudio() {
+    state.audio.pause();
+    cancelAnimationFrame(state.raf);
+    if (state.blobUrl) {
+      URL.revokeObjectURL(state.blobUrl);
+      state.blobUrl = null;
+    }
+    state.peaks = null;
+  }
+
+  async function loadAudioForClip(id, autoPlay) {
+    stopAudio();
+    try {
+      const res = await fetch(`/audio/${encodeURIComponent(id)}.wav`, {
+        headers: { "X-Echo-Token": TOKEN },
+      });
+      if (!res.ok) throw new Error("Audio load failed");
+      const buf = await res.arrayBuffer();
+      if (state.selectedId !== id) return;
+
+      const blob = new Blob([buf], { type: "audio/wav" });
+      state.blobUrl = URL.createObjectURL(blob);
+      state.audio.src = state.blobUrl;
+      state.audio.playbackRate = state.speed;
+
+      // Decode waveform peaks locally.
+      if (!state.audioCtx) {
+        state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      const decoded = await state.audioCtx.decodeAudioData(buf.slice(0));
+      if (state.selectedId !== id) return;
+      state.peaks = computePeaks(decoded.getChannelData(0), 110);
+      drawWaveform();
+
+      if (autoPlay) {
+        state.audio.play().catch(() => {});
+      }
+      updatePlayButton();
+    } catch (err) {
+      toast("Could not load audio: " + err.message, "err");
+    }
+  }
+
+  function computePeaks(channel, bars) {
+    const peaks = new Float32Array(bars);
+    const step = Math.max(1, Math.floor(channel.length / bars));
+    let maxPeak = 0.001;
+    for (let i = 0; i < bars; i++) {
+      let peak = 0;
+      const start = i * step;
+      const end = Math.min(channel.length, start + step);
+      for (let j = start; j < end; j++) {
+        const v = Math.abs(channel[j]);
+        if (v > peak) peak = v;
+      }
+      peaks[i] = peak;
+      if (peak > maxPeak) maxPeak = peak;
+    }
+    for (let i = 0; i < bars; i++) peaks[i] /= maxPeak;
+    return peaks;
+  }
+
+  function drawWaveform() {
+    const canvas = $("waveform");
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 600;
+    const h = canvas.clientHeight || 84;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const dur = state.audio.duration || 0;
+    const cur = state.audio.currentTime || 0;
+    const progress = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
+
+    if ($("timeCur")) $("timeCur").textContent = cur.toFixed(2) + "s";
+    if ($("timeTot") && dur > 0) $("timeTot").textContent = dur.toFixed(2) + "s";
+
+    const peaks = state.peaks;
+    if (!peaks) return;
+
+    const mid = h / 2;
+    const slot = w / peaks.length;
+    const barW = Math.max(2, slot - 2);
+    for (let i = 0; i < peaks.length; i++) {
+      const x = i * slot + (slot - barW) / 2;
+      const bh = Math.max(4, peaks[i] * (h - 14));
+      const ratio = (i + 0.5) / peaks.length;
+      ctx.fillStyle = ratio <= progress ? "#FF4A1C" : "#3A4050";
+      ctx.fillRect(x, mid - bh / 2, barW, bh);
+    }
+
+    if (dur > 0) {
+      const px = progress * w;
+      ctx.fillStyle = "#F2F2F0";
+      ctx.fillRect(px - 0.75, 2, 1.5, h - 4);
+    }
+  }
+
+  function pumpWave() {
+    drawWaveform();
+    if (!state.audio.paused && !state.audio.ended) {
+      state.raf = requestAnimationFrame(pumpWave);
+    }
+  }
+
+  function updatePlayButton() {
+    const btn = $("playBtn");
+    if (!btn) return;
+    const playing = !state.audio.paused && !state.audio.ended;
+    btn.innerHTML = playing ? '⏸ Pause <kbd>Ctrl+Space</kbd>' : '▶ Play <kbd>Ctrl+Space</kbd>';
+    if (playing) {
+      cancelAnimationFrame(state.raf);
+      state.raf = requestAnimationFrame(pumpWave);
+    } else {
+      drawWaveform();
+    }
+  }
+
+  state.audio.addEventListener("play", updatePlayButton);
+  state.audio.addEventListener("pause", updatePlayButton);
+  state.audio.addEventListener("ended", updatePlayButton);
+  state.audio.addEventListener("timeupdate", drawWaveform);
+
+  function togglePlay() {
+    if (!state.audio.src) return;
+    if (state.audio.paused || state.audio.ended) {
+      if (state.audio.ended) state.audio.currentTime = 0;
+      state.audio.playbackRate = state.speed;
+      state.audio.play().catch(() => {});
+    } else {
+      state.audio.pause();
+    }
+  }
+
+  function replayAudio() {
+    if (!state.audio.src) return;
+    state.audio.currentTime = 0;
+    state.audio.playbackRate = state.speed;
+    state.audio.play().catch(() => {});
+  }
+
+  function selectClip(id, autoPlay) {
+    state.selectedId = id;
+    renderQueue();
+    renderStage();
+    if (id) loadAudioForClip(id, autoPlay);
+  }
+
+  function nextIdAfter(id) {
+    const list = filteredClips();
+    const idx = list.findIndex((c) => c.id === id);
+    if (idx === -1) return list[0] ? list[0].id : null;
+    if (idx + 1 < list.length) return list[idx + 1].id;
+    if (idx - 1 >= 0) return list[idx - 1].id;
+    return null;
+  }
+
+  function stepClip(delta, autoPlay) {
+    const list = filteredClips();
+    if (!list.length) return;
+    const idx = list.findIndex((c) => c.id === state.selectedId);
+    const nextIdx = idx === -1 ? 0 : Math.max(0, Math.min(list.length - 1, idx + delta));
+    if (list[nextIdx] && list[nextIdx].id !== state.selectedId) {
+      selectClip(list[nextIdx].id, autoPlay);
+    }
+  }
+
+  async function saveCurrent(verified, advance) {
+    const clip = currentClip();
+    if (!clip) return;
+    const text = $("transcript").value.trim();
+    const language = $("langSelect").value || null;
+    if (!text) {
+      toast("Transcript cannot be empty", "err");
+      return;
+    }
+    const nextCandidate = advance ? nextIdAfter(clip.id) : clip.id;
+    try {
+      const res = await api(`/api/clips/${encodeURIComponent(clip.id)}`, {
+        method: "POST",
+        body: JSON.stringify({ text, language, verified }),
+      });
+      const idx = state.clips.findIndex((c) => c.id === clip.id);
+      if (idx !== -1) state.clips[idx] = res.clip;
+      state.stats = res.stats;
+      state.dirty = false;
+      renderStats();
+      toast(verified ? "Verified & saved" : "Saved", "ok");
+
+      if (advance) {
+        const list = filteredClips();
+        const target = list.find((c) => c.id === nextCandidate) ? nextCandidate : (list[0] ? list[0].id : null);
+        selectClip(target, state.autoPlay);
+      } else {
+        renderQueue();
+        renderStage();
+        updatePlayButton();
+      }
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  async function handleDelete(instant) {
+    const clip = currentClip();
+    if (!clip) return;
+    const btn = $("deleteBtn");
+    if (!instant && state.deleteArmedId !== clip.id) {
+      state.deleteArmedId = clip.id;
+      btn.classList.add("armed");
+      btn.innerHTML = 'Confirm Delete <kbd>Alt+Del</kbd>';
+      setTimeout(() => {
+        if (state.deleteArmedId === clip.id) {
+          state.deleteArmedId = null;
+          if ($("deleteBtn")) {
+            $("deleteBtn").classList.remove("armed");
+            $("deleteBtn").innerHTML = 'Delete <kbd>Alt+Del</kbd>';
+          }
+        }
+      }, 3000);
+      return;
+    }
+
+    const nextCandidate = nextIdAfter(clip.id);
+    try {
+      const res = await api(`/api/clips/${encodeURIComponent(clip.id)}`, { method: "DELETE" });
+      state.clips = state.clips.filter((c) => c.id !== clip.id);
+      state.stats = res.stats;
+      state.dirty = false;
+      renderStats();
+      toast("Clip deleted", "ok");
+      const list = filteredClips();
+      const target = list.find((c) => c.id === nextCandidate) ? nextCandidate : (list[0] ? list[0].id : null);
+      selectClip(target, state.autoPlay);
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  async function loadClips(keepSelection = false) {
+    try {
+      const data = await api("/api/clips");
+      state.folder = data.folder;
+      state.stats = data.stats;
+      state.clips = data.clips;
+      if (!state.filter) {
+        state.filter = data.stats.review > 0 ? "review" : "unverified";
+      }
+      renderStats();
+      const list = filteredClips();
+      if (keepSelection && state.selectedId && state.clips.some((c) => c.id === state.selectedId)) {
+        renderQueue();
+      } else {
+        selectClip(list[0] ? list[0].id : null, false);
+      }
+    } catch (err) {
+      stage.innerHTML = `<div class="empty-state"><h2>Unable to connect to Echo</h2><p>${esc(err.message)}</p></div>`;
+    }
+  }
+
+  // Filter tabs
+  document.querySelectorAll("#filterTabs .tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filter = btn.dataset.filter;
+      renderStats();
+      const list = filteredClips();
+      selectClip(list[0] ? list[0].id : null, false);
+    });
+  });
+
+  searchInput.addEventListener("input", () => {
+    state.search = searchInput.value;
+    renderQueue();
+  });
+
+  $("refreshBtn").addEventListener("click", () => loadClips(true));
+  $("exportToggleBtn").addEventListener("click", () => {
+    exportBar.classList.toggle("open");
+    exportResult.textContent = "";
+  });
+
+  $("exportRunBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/export", {
+        method: "POST",
+        body: JSON.stringify({
+          include_unverified_clean: $("exportIncludeClean").checked,
+          max_duration_s: $("exportCap30").checked ? 30.0 : null,
+        }),
+      });
+      const mins = (res.total_seconds / 60).toFixed(1);
+      exportResult.textContent = `Wrote ${res.count} clips (${mins} min) → ${res.path}`;
+      toast(`Exported ${res.count} clips to ${res.file_name}`, "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  });
+
+  // Global keyboard shortcuts (non-conflicting with typing Vietnamese/English in textarea)
+  window.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.code === "Space") {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.altKey && e.code === "KeyR") {
+      e.preventDefault();
+      replayAudio();
+    } else if (e.ctrlKey && e.key === "Enter") {
+      e.preventDefault();
+      saveCurrent(true, true);
+    } else if (e.ctrlKey && e.code === "KeyS") {
+      e.preventDefault();
+      const clip = currentClip();
+      if (clip) saveCurrent(clip.verified, false);
+    } else if (e.altKey && e.key === "ArrowLeft") {
+      e.preventDefault();
+      stepClip(-1, state.autoPlay);
+    } else if (e.altKey && e.key === "ArrowRight") {
+      e.preventDefault();
+      stepClip(1, state.autoPlay);
+    } else if (e.altKey && (e.key === "Delete" || e.key === "Backspace")) {
+      e.preventDefault();
+      handleDelete(e.shiftKey);
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    if (!state.dirty) loadClips(true);
+  });
+  window.addEventListener("resize", drawWaveform);
+
+  loadClips(false);
+})();
+</script>
+</body>
+</html>
