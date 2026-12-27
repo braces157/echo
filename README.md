@@ -12,6 +12,9 @@
     <a href="https://github.com/braces157/echo/releases/latest">
       <img src="https://img.shields.io/github/v/release/braces157/echo?style=flat&color=ff4a1c&label=release" alt="Latest Release" />
     </a>
+    <a href="https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5">
+      <img src="https://img.shields.io/badge/Hugging%20Face-Qwen3--ASR%20v5-141415?style=flat" alt="Hugging Face Model" />
+    </a>
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-141415?style=flat" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/rust-2021-141415?style=flat" alt="Rust 2021" />
     <a href="LICENSE">
@@ -21,7 +24,7 @@
 
   <p>
     <a href="https://github.com/braces157/echo/releases/latest"><strong>Download Echo for Windows (.zip)</strong></a> ·
-    <a href="#add-a-model">Add a Model</a> ·
+    <a href="https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5"><strong>Get the v5 Model (Hugging Face)</strong></a> ·
     <a href="#native-settings">Settings</a> ·
     <a href="#build-from-source">Build from Source</a>
   </p>
@@ -75,10 +78,19 @@ Echo starts quietly in the system tray. Until a model is added, it runs in **Dem
 
 ## Add a model
 
-**Drop a model onto `Add model.cmd`** (or click **Add model…** in **Settings → Model**). Conversion takes about a minute and Echo switches to the new model immediately, even while running.
+### Recommended models
+
+| Model | Link | Notes |
+| --- | --- | --- |
+| **Qwen3-ASR 1.7B Vietnamese & Non-Native English (v5 LoRA)** | [Hugging Face](https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5) · [Training & benchmarks](https://github.com/braces157/qwen3-asr-vietnamese-english) | Cuts Vietnamese real-speech WER by **18.8%** (`15.67% → 12.73%`), all 5 real test splits by **12.9%** (`13.27% → 11.57%`), **100% English stability**, and **90.28%** coding/agentic keyword accuracy (`CC BY-NC-SA 4.0`) |
+| **Qwen3-ASR 1.7B (Base)** | [Hugging Face](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Official base model — use standalone or alongside the v5 LoRA adapter |
+
+### Install in one step
+
+**Drop the downloaded model folder or `.zip` onto `Add model.cmd`** (or click **Add model…** in **Settings → Model**). Conversion takes about a minute and Echo switches to the new model immediately, even while running.
 
 Supported inputs:
-- **LoRA adapter** (folder or `.zip`, e.g. from [qwen3-asr-vietnamese-english](https://github.com/braces157/qwen3-asr-vietnamese-english)) — locates the base Hugging Face model nearby or prompts for it, merges the adapter weights, and quantizes automatically.
+- **LoRA adapter** (folder or `.zip`, e.g. [braces157/qwen3-asr-1.7b-vietnamese-english-v5](https://huggingface.co/braces157/qwen3-asr-1.7b-vietnamese-english-v5)) — locates the base [`Qwen/Qwen3-ASR-1.7B`](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) folder nearby (or prompts for it), merges the adapter weights, and quantizes to `Q5_K_M` automatically.
 - **Full Hugging Face model** (`config.json`, `*.safetensors`, and tokenizer files).
 - **Pre-converted GGUF pair** (audio encoder + decoder `.gguf`).
 
